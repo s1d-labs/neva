@@ -107,6 +107,9 @@ the hub. It writes one file per session, `<house>/<asm>-<sess>.jsonl`, one recor
   git (see "Text of the PDFs").
 - A session file that exists is not read again, except the newest session of each house. So a cut run goes on where it stopped.
 - The record ids and fields are the same as in the hub. The files can go to the hub later without a change.
+- The code is in this repo, `s1d-labs/neva`. The workflows of neva-data check out this repo.
+- `load_pg.py` puts the files into Postgres (schema `neva`, tables `record` and `pdf_text`). It empties the two tables
+  first. Run it in a team box: `python3 -I load_pg.py <neva-data folder> [database]`. The default database is `ws_trideep`.
 
 ### Pilot (2026-12-11)
 
