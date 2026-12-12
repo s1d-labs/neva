@@ -6,9 +6,9 @@ import family
 def test_done_sessions_not_seeded(monkeypatch):
     monkeypatch.setattr(family, "DONE", {"x": ["5-2", "5-1"]})
     keys = [i["key"] for i in family.items("x", [(5, 3, "c"), (5, 2, "b"), (5, 1, "a")])]
-    assert keys == [f"5-3@{family.WEEK}"]
+    assert keys == [f"5-3@{family.WEEK}", f"extras@{family.WEEK}"]
     keys = [i["key"] for i in family.items("x", [(5, 2, "b"), (5, 1, "a")])]
-    assert keys == [f"5-2@{family.WEEK}"]                  # the newest session is collected again (new sittings)
+    assert keys == [f"5-2@{family.WEEK}", f"extras@{family.WEEK}"]                  # the newest session is collected again (new sittings)
 
 
 def test_done_lists_in_repo():

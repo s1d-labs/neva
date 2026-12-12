@@ -63,10 +63,20 @@ So this family collects nothing that the lab has already. It does not read the m
   `setup_family.py`. A house that does not answer keeps its committed entry.
 - Task `crawl` (`python crawl.py`): one session. For each sitting: 4 requests (questions, business, papers, debate). Each item
   starts with 3 requests (home page, English, dates).
-- Task `docs` (`python crawl.py docs`): one sitting. It reads the 4 lists again and puts every PDF that they link in the
-  bucket (`pdf/<STATE>/FileStructures/...`), with one `document` record each (URL, size, sha256). The project for it is not in
-  `family.py` yet: it needs one item per sitting, and the sitting ids come from the `sitting` records of the first crawl. One
-  Himachal sitting (2026-11-21) gave 81 PDFs, 145 MB, in 232 s.
+- Each house project also has one `extras` item each week (`extras@2026w50`). It reads the house-wide lists: the bills of
+  each assembly (`/Bill/FetchDataListBillsBySearch`) and the committee reports of the 4 categories
+  (`/Committee/FetchCommitteeReport`). Records: kind `bill` (id `<house>/<asm>/bill/<bill number>`) and kind
+  `committee_report`. Most houses list only the bills of the current assembly. On 2026-12-12: Himachal 45 bills, Bihar 20
+  bills and 20 committee reports, Madhya Pradesh and Rajasthan no committee reports.
+- Project `neva-docs`, target `cms.neva.gov.in`, task `docs` (`python crawl.py docs`): one item per sitting, and one
+  `extras` item per house. It reads the lists again and puts each PDF in the bucket (`pdf/<STATE>/FileStructures/...`),
+  with one `document` record each (URL, size, sha256). One Himachal sitting (2026-11-21) gave 81 PDFs, 145 MB, in 232 s.
+  - `NEVA_DOC_KINDS` (pool env) selects the PDFs: debate, business, paper, bill and committee_report. That is about
+    43,400 PDFs, about 100 GB.
+  - The 208,289 answer PDFs of questions (about 480 GB) are not in the list. The bucket has 500 GB, and 215 GB are in use
+    (2026-12-12). Add `question` when there is room, then run `done.py` again.
+  - The items come from `docs.json` (`done.py`): 2,538 sittings with PDFs that are not in the zips of the GitHub run.
+  - Sittings that come after `done.py` ran get no docs item. Run `done.py` again to add them.
 - Speed (lab rule 4): `max_workers=2`, `threads=1`, `delay_ms=2000`. The task also waits at least 2 s after each request.
   A 403, 429 or 503 answer, or no answer, fails the item; the hub retries it later.
 
@@ -204,10 +214,10 @@ The `check` workflow runs the tests and the scrape-check on every push.
   neva-data (more than the free minutes of one month).
 - The family is not on scrape.s1d.me. trideep adds it: scrape.s1d.me, Runners, Families, Add a family, name `neva`. Then copy
   this code into `s1d-labs/neva` and run the setup workflow.
-- The `docs` project (PDFs) is not in `family.py`. It needs the sitting ids from the first crawl.
 - OCR reads at most 100 pages of one PDF. The other pages of a long scan have no text (`pages_not_read`).
 - Bulletins: `/Business/FetchDataListBulletinBySearch` answers HTTP 500 in Himachal. Not collected.
-- Bills and committee reports have their own pages (`/Bill`, `/Committee`). Not collected.
+- Members: the site has no member list call, only one page per member (`/Member/Details/<id>`) with contact details.
+  Not collected.
 - `hla.neva.gov.in` does not answer (connection error, 2026-12-11). `mhlc.neva.gov.in` answers HTTP 500 for the session list.
 - Members (the `member` field) are names as the house writes them. No link to candidate or MLA ids yet. Bihar gives the
   seat number (`member_ac_no`).

@@ -96,3 +96,28 @@ def test_record_ids_are_unique_when_row_labels_repeat(monkeypatch):
     assert [rid for rid, d in out if d["kind"] == "business"] == [f"hrla/15/8/410/business/{k}" for k in range(4)]
     assert [d["row"] for _, d in out if d["kind"] == "paper"] == ["A MINISTER", "A MINISTER", "", "3"]
     assert out[-1] == ("hrla/15/8/410", {**out[-1][1], "kind": "sitting", "date": "2026-11-16"})
+
+
+def test_bill_list():
+    bills = crawl.parse_table(page("hpvs-bills-14.html"))
+    assert len(bills) == 45
+    b = bills[0]
+    assert b["cells"]["Bill Number"] == "9 of 2026" and b["cells"]["Act No"] == "15 of 2026"
+    assert b["cells"]["Title"].startswith("The Himachal Pradesh State Farmer")
+    assert len(b["pdfs"]) == 3 and all(u.startswith("https://cms.neva.gov.in/") for u in b["pdfs"])
+
+
+def test_extra_records_ids(monkeypatch):
+    """Bills get the bill number in the id (the list is newest first); committee reports the PDF name."""
+    answers = {"/Bill": "HouseCode = 'HP'; IsBicameral = 'False';", "/Bill/FetchDataListBillsBySearch": page("hpvs-bills-14.html"),
+               "/Committee/FetchCommitteeReport": page("bla-committee-reports-4.html")}
+    monkeypatch.setattr(crawl, "english", lambda hub, s, house: None)
+    monkeypatch.setattr(crawl, "get", lambda hub, s, url, params=None, optional=False:
+                        answers.get(url.split(".gov.in")[1]) if not params or params.get("category", 4) == 4 else None)
+    recs = crawl.extra_records(None, None, {"house": "hpvs", "assemblies": [14]})
+    ids = [r for r, _ in recs]
+    assert len(ids) == len(set(ids)) == 45 + 20
+    assert "hpvs/14/bill/9_of_2026" in ids
+    rep = [d for _, d in recs if d["kind"] == "committee_report"]
+    assert len(rep) == 20 and all(d["category"] == 4 and d["pdfs"] for d in rep)
+    assert {k for _, k, _ in crawl.pdf_links(recs)} == {"bill", "committee_report"}

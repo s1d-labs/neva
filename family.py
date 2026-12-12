@@ -14,6 +14,8 @@ FAMILY = json.loads((HERE / "scrape.json").read_text())["family"]
 HOUSES = json.loads((HERE / "houses.json").read_text()) if (HERE / "houses.json").exists() else {}
 # sessions the GitHub run collected already (done.py): not seeded again, except the newest session of each house
 DONE = json.loads((HERE / "done.json").read_text()) if (HERE / "done.json").exists() else {}
+# sittings with PDFs still to store (done.py), for the docs project
+DOCS = json.loads((HERE / "docs.json").read_text()) if (HERE / "docs.json").exists() else {}
 WEEK = "{}w{:02d}".format(*date.today().isocalendar()[:2])
 
 
@@ -29,7 +31,20 @@ def items(house, sessions):
             continue
         key = f"{asm}-{sess}" + (f"@{WEEK}" if k == 0 else "")
         out.append({"key": key, "payload": {"house": house, "asm": asm, "sess": sess, "name": sname}})
-    return out
+    return out + [extras(house, sessions, "extras")]
+
+
+def extras(house, sessions, prefix):
+    """The weekly item of the house-wide lists (bills of each assembly, committee reports)."""
+    return {"key": f"{prefix}@{WEEK}", "payload": {"house": house, "extras": True,
+                                                    "assemblies": list(dict.fromkeys(a for a, _, _ in sessions))}}
+
+
+def doc_items():
+    # shortcut: sittings added after done.py ran get no docs item; run done.py on the hub's records to add them
+    out = [{"key": f"{h}/{a}-{s}/{d}", "payload": {"house": h, "asm": a, "sess": s, "sitting": d, "date": t}}
+           for h, v in DOCS.items() for a, s, d, t in v]
+    return out + [extras(h, v["sessions"], f"{h}/extras") for h, v in HOUSES.items() if v["sessions"]]
 
 
 PROJECTS = [
@@ -47,3 +62,11 @@ PROJECTS = [
 ]
 
 PROBES = [{"name": p["probe"], "url": f"https://{p['target']}/", "expect": "eVidhan"} for p in PROJECTS]
+
+# The PDFs: one project on the host that keeps them all (cms.neva.gov.in), so the hub caps the workers on it.
+PROJECTS.append({
+    "name": f"{FAMILY}-docs", "title": "NeVA: PDFs of debates, business, papers, bills and committee reports (cms.neva.gov.in)",
+    "task": "docs", "target": "cms.neva.gov.in", "env": {"NEVA_DOC_KINDS": "debate,business,paper,bill,committee_report"},
+    "probe": f"{FAMILY}:cms.neva.gov.in", "unit_label": "sitting", "record_label": "document", "items": doc_items(),
+})
+PROBES.append({"name": f"{FAMILY}:cms.neva.gov.in", "url": "https://cms.neva.gov.in/", "expect": "NeVA CMS"})

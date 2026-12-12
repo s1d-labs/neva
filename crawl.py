@@ -145,6 +145,22 @@ def parse_pdf_links(html):
     return list(dict.fromkeys(pdfs(BeautifulSoup(html, "html.parser"))))
 
 
+def parse_table(html):
+    """A list table with a header row (bills, committee reports) -> [{row, cells: {header: text}, pdfs}]."""
+    trs = rows(html)
+    if not trs:
+        return []
+    head = [clean(c.get_text(" ")) for c in trs[0].find_all(["th", "td"], recursive=False)]
+    out = []
+    for tr in trs[1:]:
+        td = tr.find_all("td", recursive=False)
+        if len(td) < 2:
+            continue
+        out.append({"row": clean(td[0].get_text()), "cells": {h: text(c) for h, c in zip(head[1:], td[1:]) if h},
+                    "pdfs": [u for c in td for u in pdfs(c)]})
+    return out
+
+
 def get(hub, s, url, params=None, optional=False):
     """Page text; None for an optional page the house does not serve (HTTP 404/500). Raises Unreachable on no answer or refusal."""
     r = timed_get(hub, s, url, params=params, timeout=60, headers={"User-Agent": UA})
@@ -192,6 +208,36 @@ def sitting_records(hub, s, house, asm, sess, did, dtext, name=""):
     return out
 
 
+def extra_records(hub, s, p):
+    """[(record_id, data)] of the house-wide lists (an `extras` item): the bills of each assembly and the committee reports.
+    Most houses fill only the current assembly's bills; committee reports are rare (Bihar: 20, 2026-12-12)."""
+    house = p["house"]
+    english(hub, s, house)
+    page = get(hub, s, base(house) + "/Bill", optional=True) or ""
+    code = (re.search(r"HouseCode = '([A-Z]{2,4})'", page) or [None, ""])[1]
+    bicameral = (re.search(r"IsBicameral = '(True|False)'", page) or [None, "False"])[1]
+    out, seen = [], set()
+    for asm in p.get("assemblies", []) if code else []:
+        html = get(hub, s, base(house) + "/Bill/FetchDataListBillsBySearch", optional=True, params={
+            "BillStatusId": 0, "BillTypeId": 0, "BillCategoryId": 0, "BillTitle": "", "AssemblyID": asm, "SessionID": 0,
+            "MinistryId": 0, "FromYear": 0, "ToYear": 0, "IsBicameral": bicameral, "HouseCode": code})
+        for k, x in enumerate(parse_table(html or "")):
+            num = clean(x["cells"].get("Bill Number", "")) or f"r{k}"   # the list is newest first: the place in it moves
+            rid = f"{house}/{asm}/bill/{re.sub(r'[^A-Za-z0-9]+', '_', num)}"
+            rid = rid if rid not in seen else f"{rid}-{k}"
+            seen.add(rid)
+            out.append((rid, {"kind": "bill", "house": house, "assembly_id": asm, **x}))
+    for cat in (1, 2, 3, 4):   # annual activities, standing committees, C&AG, other committees
+        html = get(hub, s, base(house) + "/Committee/FetchCommitteeReport", {"category": cat}, optional=True)
+        for k, x in enumerate(parse_table(html or "")):
+            key = re.sub(r"[^A-Za-z0-9]+", "_", x["pdfs"][0].rsplit("/", 1)[-1])[:120] if x["pdfs"] else f"r{k}"
+            rid = f"{house}/committee_report/{cat}/{key}"
+            rid = rid if rid not in seen else f"{rid}-{k}"     # some rows repeat the same PDF
+            seen.add(rid)
+            out.append((rid, {"kind": "committee_report", "house": house, "category": cat, **x}))
+    return out
+
+
 def session_records(hub, s, p):
     """[(record_id, data)] of one session (a crawl item): every sitting of it."""
     house, asm, sess = p["house"], p["asm"], p["sess"]
@@ -225,17 +271,28 @@ def done_pdfs():
 DONE_PDFS = done_pdfs()
 
 
+# The kinds of record whose PDFs the docs task stores. shortcut: answer PDFs of questions (~207k, ~480 GB) are left out
+# by default because they do not fit in the 500 GB bucket; add "question" to NEVA_DOC_KINDS when there is room.
+DOC_KINDS = set(os.environ.get("NEVA_DOC_KINDS", "debate,business,paper,bill,committee_report").split(","))
+
+
 def sitting_docs(hub, s, p):
-    """(records, n_pdf) of one docs item: the sitting's PDFs into the bucket, one 'document' record each."""
-    house, asm, sess, did = p["house"], p["asm"], p["sess"], p["sitting"]
-    english(hub, s, house)
-    rows = sitting_records(hub, s, house, asm, sess, did, p.get("date", ""))
+    """[(record_id, data)] of one docs item (a sitting, or the `extras` of a house): its PDFs into the bucket, one 'document'
+    record each."""
+    if p.get("extras"):
+        rows = extra_records(hub, s, p)
+    else:
+        english(hub, s, p["house"])
+        rows = sitting_records(hub, s, p["house"], p["asm"], p["sess"], p["sitting"], p.get("date", ""))
     out, batch = [], []
     for url, kind, rid in pdf_links(rows):
+        if kind not in DOC_KINDS:
+            continue
         if bucket_path(url) in DONE_PDFS:
             hub.metric("pdf_done_before")
             continue
-        r = timed_get(hub, s, url, timeout=120, headers={"User-Agent": UA})
+        r = timed_get(hub, s, url.replace("://neva.gov.in/", "://cms.neva.gov.in/", 1),   # Puducherry links name neva.gov.in (404)
+                      timeout=120, headers={"User-Agent": UA})
         time.sleep(max(2.0, hub.settings.get("delay_ms", 2000) / 1000))
         if r is None or r.status_code in (403, 429, 503):
             raise Unreachable(f"pdf: {'no answer' if r is None else r.status_code}")
@@ -253,8 +310,8 @@ def upload(hub, batch, p):
     if not batch:
         return []
     done = hub.upload_many([(path, body, ct) for path, body, ct, *_ in batch])
-    return [(f"doc/{f['path']}", {"kind": "document", "house": p["house"], "assembly_id": p["asm"], "session_id": p["sess"],
-                                  "sitting_id": p["sitting"], "date": iso(p.get("date", "")), "url": url, "of": kind,
+    return [(f"doc/{f['path']}", {"kind": "document", "house": p["house"], "assembly_id": p.get("asm"), "session_id": p.get("sess"),
+                                  "sitting_id": p.get("sitting"), "date": iso(p.get("date", "")), "url": url, "of": kind,
                                   "record": rid, "key": f["key"], "bytes": f["bytes"], "sha256": f["sha256"]})
             for f, (_, _, _, url, kind, rid) in zip(done, batch)]
 
@@ -283,7 +340,9 @@ def main():
                 break
             it = items[0]
             try:
-                rows = (sitting_docs if DOCS else session_records)(hub, requests.Session(), it["payload"])
+                pl = it["payload"]
+                task = sitting_docs if DOCS else extra_records if pl.get("extras") else session_records
+                rows = task(hub, requests.Session(), pl)
             except (Unreachable, ValueError) as e:      # ValueError: the dates call did not return JSON
                 hub.complete([it["key"]], "failed", error=str(e)[:200])
                 continue
