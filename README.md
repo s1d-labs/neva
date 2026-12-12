@@ -117,6 +117,12 @@ the hub. It writes one file per session, `<house>/<asm>-<sess>.jsonl`, one recor
   - Postgres `ws_trideep`, schema `neva`: 264,251 records and the text of 21,095 PDFs (5 houses).
 - The PDF run did about 9 % of the 233,671 PDFs. The rest waits for the family on scrape.s1d.me. Then the `docs`
   task reads them and puts the PDFs in the bucket through the hub.
+- The hub does not collect again what the GitHub run has. `done.py <neva-data folder>` writes two lists into this repo:
+  - `done.json`: the sessions with a record file. `family.py` does not seed them. The newest session of each house is
+    seeded again, for new sittings. On 2026-12-12: 2,402 sessions done, 37 to seed.
+  - `done-pdfs.txt.gz`: the bucket path of each PDF with text (21,075). The `docs` task does not fetch them
+    (metric `pdf_done_before`).
+  - The lists hold session keys and paths only, not record text.
 - `load_pg.py` puts the files into Postgres (schema `neva`, tables `record` and `pdf_text`). It empties the two tables
   first. Run it in a team box: `python3 -I load_pg.py <neva-data folder> [database]`. The default database is `ws_trideep`.
 

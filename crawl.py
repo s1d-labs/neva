@@ -14,12 +14,14 @@ puts every PDF that they link in the bucket, one `document` record each. to_file
 
 Try it without the hub: python crawl.py --local hpvs 14 13
 """
+import gzip
 import json
 import os
 import re
 import sys
 import time
 from datetime import datetime
+from pathlib import Path
 
 import requests
 from bs4 import BeautifulSoup
@@ -214,6 +216,15 @@ def bucket_path(url):
     return "pdf/" + "/".join(re.sub(r"[^A-Za-z0-9._-]", "_", seg) for seg in path.split("/") if seg not in ("", ".", ".."))
 
 
+def done_pdfs():
+    """Bucket paths of the PDFs that the GitHub run read already (done.py): their text and zips are in the bucket."""
+    f = Path(__file__).parent / "done-pdfs.txt.gz"
+    return set(gzip.decompress(f.read_bytes()).decode().split()) if f.exists() else set()
+
+
+DONE_PDFS = done_pdfs()
+
+
 def sitting_docs(hub, s, p):
     """(records, n_pdf) of one docs item: the sitting's PDFs into the bucket, one 'document' record each."""
     house, asm, sess, did = p["house"], p["asm"], p["sess"], p["sitting"]
@@ -221,6 +232,9 @@ def sitting_docs(hub, s, p):
     rows = sitting_records(hub, s, house, asm, sess, did, p.get("date", ""))
     out, batch = [], []
     for url, kind, rid in pdf_links(rows):
+        if bucket_path(url) in DONE_PDFS:
+            hub.metric("pdf_done_before")
+            continue
         r = timed_get(hub, s, url, timeout=120, headers={"User-Agent": UA})
         time.sleep(max(2.0, hub.settings.get("delay_ms", 2000) / 1000))
         if r is None or r.status_code in (403, 429, 503):

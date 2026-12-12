@@ -12,6 +12,8 @@ from pathlib import Path
 HERE = Path(__file__).parent
 FAMILY = json.loads((HERE / "scrape.json").read_text())["family"]
 HOUSES = json.loads((HERE / "houses.json").read_text()) if (HERE / "houses.json").exists() else {}
+# sessions the GitHub run collected already (done.py): not seeded again, except the newest session of each house
+DONE = json.loads((HERE / "done.json").read_text()) if (HERE / "done.json").exists() else {}
 WEEK = "{}w{:02d}".format(*date.today().isocalendar()[:2])
 
 
@@ -21,8 +23,10 @@ def name(title):
 
 
 def items(house, sessions):
-    out = []
+    out, done = [], set(DONE.get(house, []))
     for k, (asm, sess, sname) in enumerate(sessions):         # sessions: newest first (discover.py sorts them)
+        if k > 0 and f"{asm}-{sess}" in done:
+            continue
         key = f"{asm}-{sess}" + (f"@{WEEK}" if k == 0 else "")
         out.append({"key": key, "payload": {"house": house, "asm": asm, "sess": sess, "name": sname}})
     return out
