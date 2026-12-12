@@ -108,6 +108,15 @@ the hub. It writes one file per session, `<house>/<asm>-<sess>.jsonl`, one recor
 - A session file that exists is not read again, except the newest session of each house. So a cut run goes on where it stopped.
 - The record ids and fields are the same as in the hub. The files can go to the hub later without a change.
 - The code is in this repo, `s1d-labs/neva`. The workflows of neva-data check out this repo.
+- The runs in neva-data stopped on 2026-12-12 (trideep's instruction). The `pdf` and `scrape` workflows there are disabled,
+  and the repo is private again. The repo is not deleted.
+- Where the data is now:
+  - Bucket `s1d-labs-trideep`, `from-box/neva/neva-data/`: the record files and the text files.
+  - The same bucket, `from-box/neva/pdf/<house>/`: the PDF zip files of the releases.
+  - The same bucket, `from-box/neva/git/`: the git history of both old repos (git bundles).
+  - Postgres `ws_trideep`, schema `neva`: 264,251 records and the text of 21,095 PDFs (5 houses).
+- The PDF run did about 9 % of the 233,671 PDFs. The rest waits for the family on scrape.s1d.me. Then the `docs`
+  task reads them and puts the PDFs in the bucket through the hub.
 - `load_pg.py` puts the files into Postgres (schema `neva`, tables `record` and `pdf_text`). It empties the two tables
   first. Run it in a team box: `python3 -I load_pg.py <neva-data folder> [database]`. The default database is `ws_trideep`.
 
@@ -179,6 +188,7 @@ The `check` workflow runs the tests and the scrape-check on every push.
 | 2026-12-11 | The text of the PDFs comes from `pdf_text.py` on GitHub runners, at most 4 jobs at once. | Lab rule: OCR runs on runners, not on the box. All PDFs are on one IP (cms.neva.gov.in, 45.127.75.73). |
 | 2026-12-11 | A PDF page keeps its own text only when it is real Unicode text. Other pages go to OCR. | NeVA PDFs have fonts without a Unicode map, old fonts (Kruti Dev, Latin-1 Tamil), broken maps and text in drawing order. |
 | 2026-12-11 | The PDFs go as zip files to the releases of neva-data (`pdf-<house>`), not to the bucket. | A release needs no key in GitHub and has no total size limit. The bucket key must not go to GitHub. |
+| 2026-12-12 | Stop the runs in neva-data. Copy its files, releases and history to the bucket and to `ws_trideep`. The code goes to `s1d-labs/neva`. | trideep's instruction. The records must stay private, so the rest of the PDFs wait for the hub, not for Actions in a public repo. |
 | 2026-12-11 | One text file for each sitting, and at most 300,000 characters of text for one PDF. | GitHub refuses files over 100 MB. A paper laid can have hundreds of pages. |
 
 ## Not done
