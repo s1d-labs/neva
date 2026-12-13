@@ -136,6 +136,20 @@ the hub. It writes one file per session, `<house>/<asm>-<sess>.jsonl`, one recor
 - `load_pg.py` puts the files into Postgres (schema `neva`, tables `record` and `pdf_text`). It empties the two tables
   first. Run it in a team box: `python3 -I load_pg.py <neva-data folder> [database]`. The default database is `ws_trideep`.
 
+### First runs on the hub (2026-12-13)
+
+- trideep added the family `neva` on scrape.s1d.me. The pool runs it on GitHub runners (`Sarthak-Sidhant/scrape-runner`).
+- Pilot (setup run 49060855689, houses hpvs and bla): 4 items, all done in 4 minutes, 89 requests, no failure.
+  - The newest session of each house gave the same 1,752 record ids as the GitHub run in `ws_trideep`, with the same
+    counts for each kind.
+  - The `extras` items gave 45 bills (hpvs), and 20 bills and 20 committee reports (bla).
+- Full setup (run 49061535607): 2 items for each house project, and 2,574 items for `neva-docs`. `hla` (no answer) and
+  `mhlc` (HTTP 500) kept their old session lists.
+- After 15 minutes: all 72 house items done. `neva-docs` had 16 sittings done: 90 PDFs, 615 MB, and 27 links with HTTP 404
+  (failure kind `pdf_missing`). At this speed (2 workers), the 2,574 docs items take about 40 hours.
+- `civic-officials` (another family) reads the member lists of 9 NeVA houses (`/ContactDirectory/FetchMembersList`). This
+  family does not read members, so the two do not overlap.
+
 ### Pilot (2026-12-11)
 
 Run 48724326702 of neva-data read the newest session of each of the 36 houses. All 37 jobs passed.
