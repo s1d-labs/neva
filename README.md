@@ -77,7 +77,8 @@ So this family collects nothing that the lab has already. It does not read the m
   - `NEVA_DOC_KINDS` (pool env) selects the PDFs: debate, business, paper, bill and committee_report. That is about
     43,400 PDFs, about 100 GB.
   - The answer PDFs of questions are not in the pool. `fetch_answers.py` gets them on the team box, because a file takes about
-    0.5 s there and about 5 s on a GitHub runner. It had 187,134 PDFs to get on 2026-12-18, at about 3.4 files each second.
+    0.5 s there and about 5 s on a GitHub runner. It had 187,134 PDFs to get on 2026-12-18. A sample
+    of 25 PDFs for each house gives about 150 GB (100 to 190 GB). An earlier estimate of 480 GB was wrong.
     - The files go to `from-box/neva/answers/pdf/<STATE>/...` in the bucket. The list of them is `ws_trideep`, table
       `neva.answer_pdf` (`url`, `status`, `key`, `bytes`, `sha256`, `reason`, `at`).
     - Run it again to go on. A cron job on the box runs it each Tuesday at 08:00 IST, for the sessions of the Monday run.
