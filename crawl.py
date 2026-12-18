@@ -9,8 +9,8 @@ four HTML fragments that the house site's own pages load:
 The site keeps the language in the session; the task switches it to English first, so dates read "07/Dec/2026". The text of
 questions stays in the language the house wrote it in.
 
-The `docs` task (python crawl.py docs) takes one sitting {"house", "asm", "sess", "sitting", "date"}, reads the same lists and
-puts every PDF that they link in the bucket, one `document` record each. to_files.py runs the crawl without the hub.
+The `docs` task (python crawl.py docs) takes one sitting {"house", "asm", "sess", "sitting", "date"} or a whole session (no
+"sitting"), reads the same lists and puts every PDF that they link in the bucket, one `document` record each. to_files.py runs the crawl without the hub.
 
 Try it without the hub: python crawl.py --local hpvs 14 13
 """
@@ -276,44 +276,77 @@ DONE_PDFS = done_pdfs()
 DOC_KINDS = set(os.environ.get("NEVA_DOC_KINDS", "debate,business,paper,bill,committee_report").split(","))
 
 
-def sitting_docs(hub, s, p):
-    """[(record_id, data)] of one docs item (a sitting, or the `extras` of a house): its PDFs into the bucket, one 'document'
-    record each."""
+def stored(hub, ids):
+    """The record ids the hub already has. Empty for LocalHub and scrape-check's stand-in hub, which have no known-records route."""
+    if not ids or not hasattr(hub, "known") or "127.0.0.1" in os.environ.get("SCRAPE_HUB_URL", ""):
+        return set()
+    return set(hub.known(ids))
+
+
+def doc_id(url):
+    return f"doc/{bucket_path(url)}"
+
+
+def store_docs(hub, s, p, attempts=1, stop=None):
+    """One docs item (a sitting, a session without "sitting", or the `extras` of a house): its PDFs into the bucket, one 'document'
+    record each. Returns how many it stored. PDFs that the hub has are skipped and each batch is recorded at once, so a cut or
+    failed item goes on where it stopped (Odisha's list of 2,105 committee PDFs takes many runs)."""
     if p.get("extras"):
         rows = extra_records(hub, s, p)
+    elif p.get("sitting") is None:
+        rows = session_records(hub, s, p)
     else:
         english(hub, s, p["house"])
         rows = sitting_records(hub, s, p["house"], p["asm"], p["sess"], p["sitting"], p.get("date", ""))
-    out, batch = [], []
-    for url, kind, rid in pdf_links(rows):
-        if kind not in DOC_KINDS:
-            continue
-        if bucket_path(url) in DONE_PDFS:
-            hub.metric("pdf_done_before")
-            continue
-        r = timed_get(hub, s, url.replace("://neva.gov.in/", "://cms.neva.gov.in/", 1),   # Puducherry links name neva.gov.in (404)
-                      timeout=120, headers={"User-Agent": UA})
-        time.sleep(max(2.0, hub.settings.get("delay_ms", 2000) / 1000))
-        if r is None or r.status_code in (403, 429, 503):
-            raise Unreachable(f"pdf: {'no answer' if r is None else r.status_code}")
-        if r.status_code != 200 or not r.content.startswith(b"%PDF"):
-            hub.failure("pdf_missing", url, f"HTTP {r.status_code}, {len(r.content)} bytes", record=rid)
-            continue
-        batch.append((bucket_path(url), r.content, "application/pdf", url, kind, rid))
-        if len(batch) >= 20:
-            out += upload(hub, batch, p)
-            batch = []
-    return out + upload(hub, batch, p)
+    data = dict(rows)
+    links = [x for x in pdf_links(rows) if x[1] in DOC_KINDS]
+    todo = [x for x in links if bucket_path(x[0]) not in DONE_PDFS]
+    have = stored(hub, [doc_id(u) for u, _, _ in todo])
+    todo = [x for x in todo if doc_id(x[0]) not in have]
+    hub.metric("pdf_done_before", len(links) - len(todo))
+    n, batch, dropped, in_a_row = 0, [], 0, 0
+    try:
+        for url, kind, rid in todo:
+            if time.time() > DEADLINE or (stop and stop.is_set()):
+                raise Unreachable("out of time, the next run goes on")
+            r = timed_get(hub, s, url.replace("://neva.gov.in/", "://cms.neva.gov.in/", 1),   # Puducherry links name neva.gov.in (404)
+                          timeout=120, headers={"User-Agent": UA})
+            time.sleep(max(2.0, hub.settings.get("delay_ms", 2000) / 1000))
+            if r is not None and r.status_code in (403, 429, 503):
+                raise Unreachable(f"pdf: {r.status_code}")
+            if r is None:                           # one dropped download does not stop the item; five in a row do
+                dropped, in_a_row = dropped + 1, in_a_row + 1
+                if in_a_row >= 5:
+                    raise Unreachable("pdf: no answer, 5 in a row")
+                if attempts >= 5:
+                    hub.failure("pdf_missing", url, "no answer", record=rid)
+                continue
+            in_a_row = 0
+            if r.status_code != 200 or not r.content.startswith(b"%PDF"):
+                hub.failure("pdf_missing", url, f"HTTP {r.status_code}, {len(r.content)} bytes", record=rid)
+                continue
+            batch.append((url, kind, rid, data[rid], r.content))
+            if len(batch) >= 20:
+                n, batch = n + upload(hub, batch), []
+    finally:
+        n += upload(hub, batch)
+    if dropped and attempts < 5:
+        raise Unreachable(f"pdf: no answer for {dropped} of {len(todo)}")
+    return n
 
 
-def upload(hub, batch, p):
+def upload(hub, batch):
+    """Puts the PDFs in the bucket and records them at once."""
     if not batch:
-        return []
-    done = hub.upload_many([(path, body, ct) for path, body, ct, *_ in batch])
-    return [(f"doc/{f['path']}", {"kind": "document", "house": p["house"], "assembly_id": p.get("asm"), "session_id": p.get("sess"),
-                                  "sitting_id": p.get("sitting"), "date": iso(p.get("date", "")), "url": url, "of": kind,
-                                  "record": rid, "key": f["key"], "bytes": f["bytes"], "sha256": f["sha256"]})
-            for f, (_, _, _, url, kind, rid) in zip(done, batch)]
+        return 0
+    files = hub.upload_many([(bucket_path(url), body, "application/pdf") for url, _, _, _, body in batch])
+    for f, (url, kind, rid, d, _) in zip(files, batch):
+        hub.record(f"doc/{f['path']}", {"kind": "document", **{k: d.get(k) for k in ("house", "assembly_id", "session_id", "sitting_id", "date")},
+                                        "url": url, "of": kind, "record": rid, "key": f["key"], "bytes": f["bytes"], "sha256": f["sha256"]})
+        if hasattr(hub, "clear_failure"):
+            hub.clear_failure("pdf_missing", url)    # a link that was dead before works now
+    hub.flush()
+    return len(files)
 
 
 def local(house, asm, sess):
@@ -341,14 +374,17 @@ def main():
             it = items[0]
             try:
                 pl = it["payload"]
-                task = sitting_docs if DOCS else extra_records if pl.get("extras") else session_records
-                rows = task(hub, requests.Session(), pl)
+                if DOCS:
+                    rows, n = [], store_docs(hub, requests.Session(), pl, it.get("attempts", 1), stop)
+                else:
+                    rows = (extra_records if pl.get("extras") else session_records)(hub, requests.Session(), pl)
+                    n = len(rows)
             except (Unreachable, ValueError) as e:      # ValueError: the dates call did not return JSON
                 hub.complete([it["key"]], "failed", error=str(e)[:200])
                 continue
             for rid, data in rows:
                 hub.record(rid, data)
-            hub.complete([it["key"]], "done", fetched=len(rows))
+            hub.complete([it["key"]], "done", fetched=n)
         if stop.is_set():
             hub.close("failed", "stopped by signal")
         else:

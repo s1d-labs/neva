@@ -58,9 +58,12 @@ So this family collects nothing that the lab has already. It does not read the m
 
 - One project per house: `neva-<house>`, target `<house>.neva.gov.in`. One queue item per session (key `<asm>-<sess>`).
 - The newest session of each house gets the ISO week in its key (`14-13@2026w50`). The weekly setup run then collects it again,
-  because new sittings and answers come there. Older sessions are collected once.
+  because new sittings and answers come there. The session before it gets the month in its key (`14-12@2026m12`), so it is
+  collected again each month. Older sessions are collected once.
 - `discover.py` lists the sessions into `houses.json`. The setup workflow runs it every Monday (02:30 UTC) before
-  `setup_family.py`. A house that does not answer keeps its committed entry.
+  `setup_family.py`. A house that does not answer keeps its committed entry. GitHub can start a scheduled run hours late: the
+  run of 2026-12-14 started at 17:46 UTC. The last step of the workflow keeps the schedule on, because GitHub stops the
+  schedule of a public repo after 60 days without activity.
 - Task `crawl` (`python crawl.py`): one session. For each sitting: 4 requests (questions, business, papers, debate). Each item
   starts with 3 requests (home page, English, dates).
 - Each house project also has one `extras` item each week (`extras@2026w50`). It reads the house-wide lists: the bills of
@@ -76,7 +79,14 @@ So this family collects nothing that the lab has already. It does not read the m
   - The 208,289 answer PDFs of questions (about 480 GB) are not in the list. The bucket has 500 GB, and 215 GB are in use
     (2026-12-12). Add `question` when there is room, then run `done.py` again.
   - The items come from `docs.json` (`done.py`): 2,538 sittings with PDFs that are not in the zips of the GitHub run.
-  - Sittings that come after `done.py` ran get no docs item. Run `done.py` again to add them.
+  - Each week, `neva-docs` also gets one item for the newest session of each house, and each month one item for the session
+    before it. These items find the PDFs of new sittings.
+  - The task asks the hub which PDFs it has (`hub.known`) and downloads only the others. It records the PDFs in batches of 20.
+    An item that stops goes on from that point in the next run.
+  - One PDF with no answer does not stop the item. The item fails at its end and runs again for that PDF only. After 5 attempts
+    the PDF goes to the failure list (`pdf_missing`). Five PDFs in a row with no answer stop the item.
+  - Before 2026-12-18, one dropped download failed the full item and lost its records. The Odisha committee list (2,105 PDFs)
+    started again more than 100 times, and `neva-docs` uploaded about 406 GB for 144 GB of files.
 - Speed (lab rule 4): `max_workers=2`, `threads=1`, `delay_ms=2000`. The task also waits at least 2 s after each request.
   A 403, 429 or 503 answer, or no answer, fails the item; the hub retries it later.
 

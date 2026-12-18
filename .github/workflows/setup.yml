@@ -2,6 +2,8 @@ name: setup
 
 # Lists the sessions of every NeVA house (discover.py, ~10 min), then puts this family's projects in the pool and registers its
 # health checks (setup_family.py). Weekly, and by hand after a change to family.py. `houses` limits a run to some houses (pilot).
+# Each weekly run collects the newest session of each house again, its new PDFs, and the bills and committee reports. The first
+# run of a month also collects the session before the newest one again.
 # The hub trusts this repo (s1d-labs/<family>) through the GitHub OIDC token; no secrets are needed.
 on:
   workflow_dispatch:
@@ -11,11 +13,12 @@ on:
         required: false
         default: ""
   schedule:
-    - cron: "30 2 * * 1"   # Monday 08:00 IST: collects the newest session of each house again
+    - cron: "30 2 * * 1"   # Monday 08:00 IST; GitHub can start it hours later
 
 permissions:
   id-token: write
   contents: read
+  actions: write      # only for the keep-alive step
 
 jobs:
   setup:
@@ -36,3 +39,8 @@ jobs:
         env:
           SCRAPE_HUB_URL: https://scrape.s1d.me
           NEVA_HOUSES: ${{ inputs.houses }}
+      - name: Keep the schedule on (GitHub turns it off after 60 days without a commit)
+        if: ${{ always() }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/setup.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}

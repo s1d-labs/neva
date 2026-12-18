@@ -1,7 +1,8 @@
 """What this family scrapes: one project per NeVA house site (<house>.neva.gov.in), one queue item per session.
 
 houses.json (written by discover.py) lists the sessions. The newest session of each house gets the ISO week in its key, so the
-weekly setup run collects it again (new sittings, answers laid later). Older sessions are collected once.
+weekly setup run collects it again (new sittings, answers laid later). The session before it is collected again each month. Older
+sessions are collected once.
 """
 import html
 import json
@@ -17,6 +18,7 @@ DONE = json.loads((HERE / "done.json").read_text()) if (HERE / "done.json").exis
 # sittings with PDFs still to store (done.py), for the docs project
 DOCS = json.loads((HERE / "docs.json").read_text()) if (HERE / "docs.json").exists() else {}
 WEEK = "{}w{:02d}".format(*date.today().isocalendar()[:2])
+MONTH = date.today().strftime("%Ym%m")
 
 
 def name(title):
@@ -24,13 +26,18 @@ def name(title):
     return re.sub(r"^Welcome to |\s*Legislative session and proceedings.*$", "", html.unescape(title)).strip()
 
 
+def fresh(k):
+    """The key suffix of the k-th newest session: the newest is read again every week, the one before it every month (answers and
+    papers laid after it closed), older ones once."""
+    return {0: f"@{WEEK}", 1: f"@{MONTH}"}.get(k, "")
+
+
 def items(house, sessions):
     out, done = [], set(DONE.get(house, []))
     for k, (asm, sess, sname) in enumerate(sessions):         # sessions: newest first (discover.py sorts them)
-        if k > 0 and f"{asm}-{sess}" in done:
+        if not fresh(k) and f"{asm}-{sess}" in done:
             continue
-        key = f"{asm}-{sess}" + (f"@{WEEK}" if k == 0 else "")
-        out.append({"key": key, "payload": {"house": house, "asm": asm, "sess": sess, "name": sname}})
+        out.append({"key": f"{asm}-{sess}{fresh(k)}", "payload": {"house": house, "asm": asm, "sess": sess, "name": sname}})
     return out + [extras(house, sessions, "extras")]
 
 
@@ -41,10 +48,16 @@ def extras(house, sessions, prefix):
 
 
 def doc_items():
-    # shortcut: sittings added after done.py ran get no docs item; run done.py on the hub's records to add them
+    """The sittings of done.py once, then the PDFs of the two newest sessions and the lists of each house again and again.
+    The task skips PDFs that the hub has, so a repeat costs only the list pages."""
     out = [{"key": f"{h}/{a}-{s}/{d}", "payload": {"house": h, "asm": a, "sess": s, "sitting": d, "date": t}}
            for h, v in DOCS.items() for a, s, d, t in v]
-    return out + [extras(h, v["sessions"], f"{h}/extras") for h, v in HOUSES.items() if v["sessions"]]
+    for h, v in HOUSES.items():
+        for k, (a, s, sname) in enumerate(v["sessions"][:2]):
+            out.append({"key": f"{h}/{a}-{s}{fresh(k)}", "payload": {"house": h, "asm": a, "sess": s, "name": sname}})
+        if v["sessions"]:
+            out.append(extras(h, v["sessions"], f"{h}/extras"))
+    return out
 
 
 PROJECTS = [
