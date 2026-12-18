@@ -15,5 +15,5 @@ for p in projects:
     register_project(p["name"], title=p["title"], unit_label=p["unit_label"], record_label=p["record_label"],
                      expected_units=len(p["items"]), expected_records=0)
     # rule 4 of the lab: a new site starts with 2 workers and 2 s between requests
-    set_pool(p["name"], FAMILY, p["task"], target=p["target"], env=p["env"], probe=p["probe"], max_workers=p.get("max_workers", 2), threads=1, delay_ms=2000)
+    set_pool(p["name"], FAMILY, p["task"], target=p["target"], env=p["env"], probe=p["probe"], max_workers=p.get("max_workers", 2), pool=p.get("pool", True), threads=1, delay_ms=2000)
     print(p["name"], "queue:", seed_queue(p["name"], p["items"]))

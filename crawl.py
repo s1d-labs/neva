@@ -271,8 +271,8 @@ def done_pdfs():
 DONE_PDFS = done_pdfs()
 
 
-# The kinds of record whose PDFs the docs task stores. The project neva-answers sets
-# NEVA_DOC_KINDS=question (the answer PDFs, ~480 GB); neva-docs has the other kinds.
+# The kinds of record whose PDFs the docs task stores. The answer PDFs (kind question)
+# are not here: fetch_answers.py gets them.
 DOC_KINDS = set(os.environ.get("NEVA_DOC_KINDS", "debate,business,paper,bill,committee_report").split(","))
 
 

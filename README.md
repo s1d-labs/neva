@@ -76,10 +76,15 @@ So this family collects nothing that the lab has already. It does not read the m
   with one `document` record each (URL, size, sha256). One Himachal sitting (2026-11-21) gave 81 PDFs, 145 MB, in 232 s.
   - `NEVA_DOC_KINDS` (pool env) selects the PDFs: debate, business, paper, bill and committee_report. That is about
     43,400 PDFs, about 100 GB.
-  - The answer PDFs of questions are in a project of their own, `neva-answers` (`NEVA_DOC_KINDS=question`, added
-    2026-12-18): 2,940 sittings from `answers.json`, and the two newest sessions of each house. 208,289 PDFs in all; about
-    21,000 are already in the zips of the GitHub run. The remainder is about 480 GB. The bucket has room for 1,500 GB, and
-    656 GB were in use on 2026-12-18 (all families).
+  - The answer PDFs of questions are not in the pool. `fetch_answers.py` gets them on the team box, because a file takes about
+    0.5 s there and about 5 s on a GitHub runner. It had 187,134 PDFs to get on 2026-12-18, at about 3.4 files each second.
+    - The files go to `from-box/neva/answers/pdf/<STATE>/...` in the bucket. The list of them is `ws_trideep`, table
+      `neva.answer_pdf` (`url`, `status`, `key`, `bytes`, `sha256`, `reason`, `at`).
+    - Run it again to go on. A cron job on the box runs it each Tuesday at 08:00 IST, for the sessions of the Monday run.
+    - It uses 5 connections, and `neva-docs` uses 3. Together that is 8, the limit of the lab for one site.
+    - It stops after 10 answers in a row with HTTP 403 or 429.
+    - It does not use a proxy. In a test on 2026-12-18 the direct way was the fastest (10.9 files each second, against 6.8
+      through Indian proxies and 1.0 through US proxies).
   - The items come from `docs.json` (`done.py`): 2,538 sittings with PDFs that are not in the zips of the GitHub run.
   - Each week, `neva-docs` also gets one item for the newest session of each house, and each month one item for the session
     before it. These items find the PDFs of new sittings.
@@ -89,8 +94,7 @@ So this family collects nothing that the lab has already. It does not read the m
     the PDF goes to the failure list (`pdf_missing`). Five PDFs in a row with no answer stop the item.
   - Before 2026-12-18, one dropped download failed the full item and lost its records. The Odisha committee list (2,105 PDFs)
     started again more than 100 times, and `neva-docs` uploaded about 406 GB for 144 GB of files.
-- Speed (lab rule 4): `max_workers=2`, `threads=1`, `delay_ms=2000`. `neva-docs` has `max_workers=3`: it shares the host with
-  `neva-answers`, and the hub counts workers for each host. The third slot is only for `neva-docs`. The task also waits at least 2 s after each request.
+- Speed (lab rule 4): `max_workers=2`, `threads=1`, `delay_ms=2000`. `neva-docs` has `max_workers=3`. The task also waits at least 2 s after each request.
   A 403, 429 or 503 answer, or no answer, fails the item; the hub retries it later.
 
 ### Records
