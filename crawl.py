@@ -271,8 +271,8 @@ def done_pdfs():
 DONE_PDFS = done_pdfs()
 
 
-# The kinds of record whose PDFs the docs task stores. shortcut: answer PDFs of questions (~207k, ~480 GB) are left out
-# by default because they do not fit in the 500 GB bucket; add "question" to NEVA_DOC_KINDS when there is room.
+# The kinds of record whose PDFs the docs task stores. The project neva-answers sets
+# NEVA_DOC_KINDS=question (the answer PDFs, ~480 GB); neva-docs has the other kinds.
 DOC_KINDS = set(os.environ.get("NEVA_DOC_KINDS", "debate,business,paper,bill,committee_report").split(","))
 
 

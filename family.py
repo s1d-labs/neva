@@ -15,8 +15,9 @@ FAMILY = json.loads((HERE / "scrape.json").read_text())["family"]
 HOUSES = json.loads((HERE / "houses.json").read_text()) if (HERE / "houses.json").exists() else {}
 # sessions the GitHub run collected already (done.py): not seeded again, except the newest session of each house
 DONE = json.loads((HERE / "done.json").read_text()) if (HERE / "done.json").exists() else {}
-# sittings with PDFs still to store (done.py), for the docs project
+# sittings with PDFs still to store (done.py), for the projects neva-docs and neva-answers
 DOCS = json.loads((HERE / "docs.json").read_text()) if (HERE / "docs.json").exists() else {}
+ANSWERS = json.loads((HERE / "answers.json").read_text()) if (HERE / "answers.json").exists() else {}
 WEEK = "{}w{:02d}".format(*date.today().isocalendar()[:2])
 MONTH = date.today().strftime("%Ym%m")
 
@@ -47,15 +48,15 @@ def extras(house, sessions, prefix):
                                                     "assemblies": list(dict.fromkeys(a for a, _, _ in sessions))}}
 
 
-def doc_items():
-    """The sittings of done.py once, then the PDFs of the two newest sessions and the lists of each house again and again.
+def doc_items(sittings, lists=True):
+    """The sittings of done.py once, then the PDFs of the two newest sessions and (lists) the house-wide lists again and again.
     The task skips PDFs that the hub has, so a repeat costs only the list pages."""
     out = [{"key": f"{h}/{a}-{s}/{d}", "payload": {"house": h, "asm": a, "sess": s, "sitting": d, "date": t}}
-           for h, v in DOCS.items() for a, s, d, t in v]
+           for h, v in sittings.items() for a, s, d, t in v]
     for h, v in HOUSES.items():
         for k, (a, s, sname) in enumerate(v["sessions"][:2]):
             out.append({"key": f"{h}/{a}-{s}{fresh(k)}", "payload": {"house": h, "asm": a, "sess": s, "name": sname}})
-        if v["sessions"]:
+        if lists and v["sessions"]:
             out.append(extras(h, v["sessions"], f"{h}/extras"))
     return out
 
@@ -80,6 +81,12 @@ PROBES = [{"name": p["probe"], "url": f"https://{p['target']}/", "expect": "eVid
 PROJECTS.append({
     "name": f"{FAMILY}-docs", "title": "NeVA: PDFs of debates, business, papers, bills and committee reports (cms.neva.gov.in)",
     "task": "docs", "target": "cms.neva.gov.in", "env": {"NEVA_DOC_KINDS": "debate,business,paper,bill,committee_report"},
-    "probe": f"{FAMILY}:cms.neva.gov.in", "unit_label": "sitting", "record_label": "document", "items": doc_items(),
+    "probe": f"{FAMILY}:cms.neva.gov.in", "unit_label": "sitting", "record_label": "document", "items": doc_items(DOCS),
+})
+# The answer PDFs of questions (~187k, ~480 GB): a project of its own, because the hub does not open the done sittings of neva-docs again.
+PROJECTS.append({
+    "name": f"{FAMILY}-answers", "title": "NeVA: answer PDFs of questions (cms.neva.gov.in)",
+    "task": "docs", "target": "cms.neva.gov.in", "env": {"NEVA_DOC_KINDS": "question"},
+    "probe": f"{FAMILY}:cms.neva.gov.in", "unit_label": "sitting", "record_label": "document", "items": doc_items(ANSWERS, lists=False),
 })
 PROBES.append({"name": f"{FAMILY}:cms.neva.gov.in", "url": "https://cms.neva.gov.in/", "expect": "NeVA CMS"})

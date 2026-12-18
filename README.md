@@ -76,8 +76,10 @@ So this family collects nothing that the lab has already. It does not read the m
   with one `document` record each (URL, size, sha256). One Himachal sitting (2026-11-21) gave 81 PDFs, 145 MB, in 232 s.
   - `NEVA_DOC_KINDS` (pool env) selects the PDFs: debate, business, paper, bill and committee_report. That is about
     43,400 PDFs, about 100 GB.
-  - The 208,289 answer PDFs of questions (about 480 GB) are not in the list. The bucket has 500 GB, and 215 GB are in use
-    (2026-12-12). Add `question` when there is room, then run `done.py` again.
+  - The answer PDFs of questions are in a project of their own, `neva-answers` (`NEVA_DOC_KINDS=question`, added
+    2026-12-18): 2,940 sittings from `answers.json`, and the two newest sessions of each house. 208,289 PDFs in all; about
+    21,000 are already in the zips of the GitHub run. The remainder is about 480 GB. The bucket has room for 1,500 GB, and
+    656 GB were in use on 2026-12-18 (all families).
   - The items come from `docs.json` (`done.py`): 2,538 sittings with PDFs that are not in the zips of the GitHub run.
   - Each week, `neva-docs` also gets one item for the newest session of each house, and each month one item for the session
     before it. These items find the PDFs of new sittings.
