@@ -82,6 +82,7 @@ PROJECTS.append({
     "name": f"{FAMILY}-docs", "title": "NeVA: PDFs of debates, business, papers, bills and committee reports (cms.neva.gov.in)",
     "task": "docs", "target": "cms.neva.gov.in", "env": {"NEVA_DOC_KINDS": "debate,business,paper,bill,committee_report"},
     "probe": f"{FAMILY}:cms.neva.gov.in", "unit_label": "sitting", "record_label": "document", "items": doc_items(DOCS),
+    "max_workers": 3,   # the hub counts workers per host: neva-answers stops at 2, so the third slot keeps the weekly PDFs moving
 })
 # The answer PDFs of questions (~187k, ~480 GB): a project of its own, because the hub does not open the done sittings of neva-docs again.
 PROJECTS.append({

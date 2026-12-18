@@ -89,7 +89,8 @@ So this family collects nothing that the lab has already. It does not read the m
     the PDF goes to the failure list (`pdf_missing`). Five PDFs in a row with no answer stop the item.
   - Before 2026-12-18, one dropped download failed the full item and lost its records. The Odisha committee list (2,105 PDFs)
     started again more than 100 times, and `neva-docs` uploaded about 406 GB for 144 GB of files.
-- Speed (lab rule 4): `max_workers=2`, `threads=1`, `delay_ms=2000`. The task also waits at least 2 s after each request.
+- Speed (lab rule 4): `max_workers=2`, `threads=1`, `delay_ms=2000`. `neva-docs` has `max_workers=3`: it shares the host with
+  `neva-answers`, and the hub counts workers for each host. The third slot is only for `neva-docs`. The task also waits at least 2 s after each request.
   A 403, 429 or 503 answer, or no answer, fails the item; the hub retries it later.
 
 ### Records
