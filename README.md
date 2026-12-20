@@ -154,6 +154,16 @@ the hub. It writes one file per session, `<house>/<asm>-<sess>.jsonl`, one recor
 - `load_pg.py` puts the files into Postgres (schema `neva`, tables `record` and `pdf_text`). It empties the two tables
   first. Run it in a team box: `python3 -I load_pg.py <neva-data folder> [database]`. The default database is `ws_trideep`.
 
+### Text of the PDFs in the bucket (2026-12-20)
+
+- `ocr_vm.py` reads the text of the PDFs in the bucket on a lent machine with 64 cores. It uses the rules of `pdf_text.py`,
+  with up to 500 OCR pages and 2,000,000 characters for one PDF.
+- 210,119 PDFs: 149,266 different answers and 16,242 different documents of `neva-docs`. A PDF that many records share is read once.
+- The machine gets no key. `jobs` makes a link for each PDF that stops to work after 3 days.
+- The box copies the text every 10 minutes. At the end it loads `neva.pdf_text` in `ws_trideep` and puts `text.jsonl.gz` and
+  `links.jsonl` in the bucket (`from-box/neva/ocr/`).
+- `load_pg.py` empties `neva.pdf_text`. After a run of `load_pg.py`, run `ocr_vm.py load` again.
+
 ### First runs on the hub (2026-12-13)
 
 - trideep added the family `neva` on scrape.s1d.me. The pool runs it on GitHub runners (`Sarthak-Sidhant/scrape-runner`).
