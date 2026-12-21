@@ -119,7 +119,7 @@ def load(d):
     for x in map(json.loads, (d / "links.jsonl").open()):
         by.setdefault(x["sha256"], []).append(x)
     p = subprocess.Popen(["psql", "-d", "ws_trideep", "-v", "ON_ERROR_STOP=1", "-q"], stdin=subprocess.PIPE, text=True)
-    p.stdin.write("create temp table l (like neva.pdf_text);\ncopy l from stdin with (format csv);\n")
+    p.stdin.write("set statement_timeout = 0;\ncreate temp table l (like neva.pdf_text);\ncopy l from stdin with (format csv);\n")
     w, n = csv.writer(p.stdin, lineterminator="\n"), 0      # \n: the same line end as the \\. line
     for r in results(d):
         for x in by.get(r["sha256"], []):
